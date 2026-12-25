@@ -33,6 +33,8 @@ _VENDOR_WINDOWS = {
     "grok-4.20": 1_000_000, "grok-4.20-multi-agent": 1_000_000,  # docs.x.ai grok-4.20 pages
     # Zhipu documents "1M"; Nous, OpenRouter and NanoGPT (?detailed=true) all list exactly 1,048,576.
     "glm-5.3": 1_048_576, "glm-5.3-flash": 1_048_576, "glm-5.3-flashx": 1_048_576, "z-ai/glm-5.3:thinking": 1_048_576,
+    # glm-5.4: OpenRouter z-ai/glm-5.4 and the models.dev catalogs (z.ai's own coding-plan catalog rounds to 1M).
+    "glm-5.4": 1_048_576, "z-ai/glm-5.4": 1_048_576,
 }
 
 

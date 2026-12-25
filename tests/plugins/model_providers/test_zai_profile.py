@@ -181,6 +181,77 @@ class TestZaiGLM53ReasoningEffort:
         assert top_level == {"reasoning_effort": "low"}
 
 
+class TestZaiGLM54ReasoningEffort:
+    """GLM-5.4 joins the graded low..max scale (verified live on
+    api.z.ai/api/coding/paas/v4, 2026-12-25: low/high/max/medium all HTTP 200,
+    ``low`` cut reasoning tokens ~4x against the server default).
+
+    5.4 shipped after the 5.2/5.3 alias lists were written, so its plain id must
+    resolve by version order — not wait for relay spellings to be discovered.
+    """
+
+    @pytest.mark.parametrize(
+        ("effort", "expected"),
+        [("low", "low"), ("high", "high"), ("max", "max"), ("xhigh", "max"), ("minimal", "low"), ("medium", "high")],
+    )
+    def test_graded_efforts_pass_through(self, zai_profile, effort, expected):
+        """5.4 keeps the graded scale minus ``medium`` (standard endpoint answers 1210 to it):
+        medium rounds up to high; 5.3 still passes medium through."""
+        extra_body, top_level = zai_profile.build_api_kwargs_extras(
+            reasoning_config={"enabled": True, "effort": effort},
+            model="glm-5.4",
+        )
+        assert extra_body == {"thinking": {"type": "enabled", "clear_thinking": False}}
+        assert top_level == {"reasoning_effort": expected}
+
+    def test_5_3_keeps_medium(self, zai_profile):
+        _, top_level = zai_profile.build_api_kwargs_extras(
+            reasoning_config={"enabled": True, "effort": "medium"}, model="glm-5.3-flash",
+        )
+        assert top_level == {"reasoning_effort": "medium"}
+
+    @pytest.mark.parametrize(
+        "model",
+        ["z-ai/glm-5.4", "glm-5-4", "glm-5p4", "zai-org-glm-5-4", "accounts/fireworks/models/glm-5p4"],
+    )
+    def test_alias_spellings_get_graded_scale(self, zai_profile, model):
+        _, top_level = zai_profile.build_api_kwargs_extras(
+            reasoning_config={"enabled": True, "effort": "low"},
+            model=model,
+        )
+        assert top_level == {"reasoning_effort": "low"}
+
+    @pytest.mark.parametrize("model", ["glm-5.5", "glm-5.4-flash", "GLM-5.4", "z-ai/glm-5.5", "glm-5-5", "glm-5p5"])
+    def test_future_plain_ids_resolve_by_version(self, zai_profile, model):
+        """A later ``glm-X.Y`` id (plain, relay-qualified, dash or ``p`` spelling) gets the
+        knob on day one (5.2+ effort, 5.3+ graded) — no alias list to discover."""
+        _, top_level = zai_profile.build_api_kwargs_extras(
+            reasoning_config={"enabled": True, "effort": "low"},
+            model=model,
+        )
+        assert top_level == {"reasoning_effort": "low"}
+
+    @pytest.mark.parametrize("model", ["glm-5-turbo", "glm-5", "glm-5.1", "glm-5.2", "glm-130b", "glm-4-32b-0414"])
+    def test_older_ids_keep_their_scale(self, zai_profile, model):
+        """``glm-5-turbo`` parses as 5.0 (no knob); 5.2 keeps its high/max floor; a size
+        tag (``130b``, ``4-32b``) never reads as a version."""
+        _, top_level = zai_profile.build_api_kwargs_extras(
+            reasoning_config={"enabled": True, "effort": "low"},
+            model=model,
+        )
+        assert top_level == ({"reasoning_effort": "high"} if model == "glm-5.2" else {})
+
+    @pytest.mark.parametrize("model", ["glm-5.4", "z-ai/glm-5.4"])
+    def test_disabled_becomes_enabled_plus_low(self, zai_profile, model):
+        """Same contract as 5.3: a disable request lands on the lightest supported mode."""
+        extra_body, top_level = zai_profile.build_api_kwargs_extras(
+            reasoning_config={"enabled": False},
+            model=model,
+        )
+        assert extra_body == {"thinking": {"type": "enabled", "clear_thinking": False}}
+        assert top_level == {"reasoning_effort": "low"}
+
+
 
 class TestZaiModelGating:
     """GLM 4.5+ get thinking; earlier GLM models are left untouched."""
@@ -210,6 +281,8 @@ class TestZaiFullKwargsIntegration:
 
     @pytest.mark.parametrize("model,reasoning,thinking,effort", [
         ("glm-5.3-flash", {"enabled": False}, "enabled", "low"),
+        ("glm-5.4", {"enabled": True, "effort": "low"}, "enabled", "low"),
+        ("glm-5.4", {"enabled": False}, "enabled", "low"),
         ("glm-5.2", {"enabled": False}, "disabled", None),
         ("glm-5.3", None, None, None),
     ])
